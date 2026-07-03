@@ -414,23 +414,29 @@ class WOOLENS_Product_Editor {
 
                         // Tags
                         if (wantTags && d.tags) {
-                            try {
-                                var $tagInput = $('#new-tag-product_tag');
-                                var $tagAddBtn = $('#tagadd-product_tag');
-                                if ($tagInput.length && $tagAddBtn.length) {
+                            setTimeout(function() {
+                                try {
+                                    var $tagInput = $('#new-tag-product_tag');
+                                    if (!$tagInput.length) return;
                                     $('.tagchecklist[data-wp_taxonomy="product_tag"] .ntdelbutton').each(function(){ $(this).click(); });
                                     var tagList = d.tags.split(',').map(function(t){ return t.trim(); }).filter(Boolean);
                                     var tagIdx = 0;
                                     var addNextTag = function() {
                                         if (tagIdx >= tagList.length) return;
-                                        $tagInput.val(tagList[tagIdx]);
-                                        $tagAddBtn.trigger('click');
+                                        $tagInput.val(tagList[tagIdx]).focus();
+                                        var $btn = $('#tagadd-product_tag');
+                                        if ($btn.length) {
+                                            $btn.click();
+                                        } else {
+                                            var ev = $.Event('keypress'); ev.which = 13; ev.keyCode = 13;
+                                            $tagInput.trigger(ev);
+                                        }
                                         tagIdx++;
-                                        setTimeout(addNextTag, 500);
+                                        setTimeout(addNextTag, 600);
                                     };
-                                    setTimeout(addNextTag, 100);
-                                }
-                            } catch(e) {}
+                                    addNextTag();
+                                } catch(e) {}
+                            }, 300);
                         }
 
                         // SEO Meta
@@ -443,27 +449,29 @@ class WOOLENS_Product_Editor {
                                         $('#yoast_wpseo_focuskw').val(d.focus_keyword).trigger('input');
                                     }
                                 } else {
-                                    // RankMath classic editor: use React native setter to bypass controlled component
+                                    // RankMath: try wp.data dispatch first (works in classic + Gutenberg)
+                                    if (window.wp && window.wp.data) {
+                                        try {
+                                            wp.data.dispatch('rank-math').updateMeta('title', d.seo_title);
+                                            wp.data.dispatch('rank-math').updateMeta('description', d.seo_description);
+                                            if (d.focus_keyword) {
+                                                wp.data.dispatch('rank-math').updateMeta('focusKeyword', d.focus_keyword);
+                                            }
+                                        } catch(e) {}
+                                    }
+                                    // Also set DOM input directly for classic editor
                                     if (d.focus_keyword) {
-                                        var fkInput = document.querySelector('input[name="rank_math_focus_keyword"]');
+                                        var fkInput = document.querySelector('#rank-math-field-focus_keyword') ||
+                                                      document.querySelector('input[name="rank_math_focus_keyword"]');
                                         if (fkInput) {
                                             try {
                                                 var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
                                                 nativeSetter.call(fkInput, d.focus_keyword);
-                                                fkInput.dispatchEvent(new Event('input', { bubbles: true }));
-                                                fkInput.dispatchEvent(new Event('change', { bubbles: true }));
-                                            } catch(e) {
-                                                $(fkInput).val(d.focus_keyword).trigger('input').trigger('change');
-                                            }
+                                            } catch(e) { fkInput.value = d.focus_keyword; }
+                                            ['input','change','keyup'].forEach(function(ev) {
+                                                fkInput.dispatchEvent(new Event(ev, { bubbles: true }));
+                                            });
                                         }
-                                    }
-                                    // Gutenberg fallback via wp.data
-                                    if (window.rankMathEditor && window.wp && window.wp.data) {
-                                        try {
-                                            wp.data.dispatch('rank-math').updateMeta('title', d.seo_title);
-                                            wp.data.dispatch('rank-math').updateMeta('description', d.seo_description);
-                                            if (d.focus_keyword) wp.data.dispatch('rank-math').updateMeta('focusKeyword', d.focus_keyword);
-                                        } catch(e) {}
                                     }
                                 }
                                 if (!hasSeo) {
