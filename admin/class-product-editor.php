@@ -221,7 +221,6 @@ class WOOLENS_Product_Editor {
             var hasYoast  = <?php echo $has_yoast ? 'true' : 'false'; ?>;
             var currency  = <?php echo wp_json_encode( html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) ); ?>;
             var lastGenData = null;
-            var lastRmFocusKw = '';
             var savedWa   = <?php echo wp_json_encode( $saved_wa ?: '' ); ?>;
 
             var statusHtml =
@@ -415,29 +414,19 @@ class WOOLENS_Product_Editor {
 
                         // Tags
                         if (wantTags && d.tags) {
-                            setTimeout(function() {
-                                try {
-                                    var $tagInput = $('#new-tag-product_tag');
-                                    if (!$tagInput.length) return;
+                            try {
+                                var $tagInput = $('#new-tag-product_tag');
+                                if ($tagInput.length) {
                                     $('.tagchecklist[data-wp_taxonomy="product_tag"] .ntdelbutton').each(function(){ $(this).click(); });
-                                    var tagList = d.tags.split(',').map(function(t){ return t.trim(); }).filter(Boolean);
-                                    var tagIdx = 0;
-                                    var addNextTag = function() {
-                                        if (tagIdx >= tagList.length) return;
-                                        $tagInput.val(tagList[tagIdx]).focus();
-                                        var $btn = $('#tagadd-product_tag');
-                                        if ($btn.length) {
-                                            $btn.click();
-                                        } else {
-                                            var ev = $.Event('keypress'); ev.which = 13; ev.keyCode = 13;
-                                            $tagInput.trigger(ev);
-                                        }
-                                        tagIdx++;
-                                        setTimeout(addNextTag, 600);
-                                    };
-                                    addNextTag();
-                                } catch(e) {}
-                            }, 300);
+                                    var tagList = d.tags.split(',');
+                                    tagList.forEach(function(tag){
+                                        tag = tag.trim();
+                                        if (!tag) return;
+                                        $tagInput.val(tag);
+                                        $('#tagadd-product_tag').click();
+                                    });
+                                }
+                            } catch(e) {}
                         }
 
                         // SEO Meta
@@ -449,44 +438,14 @@ class WOOLENS_Product_Editor {
                                     if (d.focus_keyword) {
                                         $('#yoast_wpseo_focuskw').val(d.focus_keyword).trigger('input');
                                     }
-                                } else {
-                                    // RankMath: try wp.data dispatch (Gutenberg mode)
-                                    if (window.wp && window.wp.data) {
-                                        try {
-                                            wp.data.dispatch('rank-math').updateMeta('title', d.seo_title);
-                                            wp.data.dispatch('rank-math').updateMeta('description', d.seo_description);
-                                            if (d.focus_keyword) {
-                                                wp.data.dispatch('rank-math').updateMeta('focusKeyword', d.focus_keyword);
-                                            }
-                                        } catch(e) {}
-                                    }
-                                    // Classic editor: keep re-applying until value sticks
+                                } else if (window.rankMathEditor) {
+                                    wp.data && wp.data.dispatch('rank-math') &&
+                                        wp.data.dispatch('rank-math').updateMeta('title', d.seo_title);
+                                    wp.data && wp.data.dispatch('rank-math') &&
+                                        wp.data.dispatch('rank-math').updateMeta('description', d.seo_description);
                                     if (d.focus_keyword) {
-                                        lastRmFocusKw = d.focus_keyword;
-                                        var rmFkTarget  = d.focus_keyword;
-                                        var rmFkStable  = 0;
-                                        var rmFkTimer   = null;
-                                        var rmFkApply   = function() {
-                                            var fkEl = document.querySelector('input[name="rank_math_focus_keyword"]') ||
-                                                       document.querySelector('#rank-math-field-focus_keyword');
-                                            if (!fkEl) return;
-                                            if (fkEl.value === rmFkTarget) {
-                                                rmFkStable++;
-                                                if (rmFkStable >= 6) { clearInterval(rmFkTimer); }
-                                                return;
-                                            }
-                                            rmFkStable = 0;
-                                            try {
-                                                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(fkEl, rmFkTarget);
-                                            } catch(e) { fkEl.value = rmFkTarget; }
-                                            fkEl.dispatchEvent(new Event('input', { bubbles: true }));
-                                            fkEl.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-                                            $(fkEl).trigger('input').trigger('keyup');
-                                        };
-                                        rmFkApply();
-                                        rmFkTimer = setInterval(rmFkApply, 150);
-                                        // Hard stop after 10 seconds
-                                        setTimeout(function() { clearInterval(rmFkTimer); }, 10000);
+                                        wp.data && wp.data.dispatch('rank-math') &&
+                                            wp.data.dispatch('rank-math').updateMeta('focusKeyword', d.focus_keyword);
                                     }
                                 }
                                 if (!hasSeo) {
@@ -526,17 +485,6 @@ class WOOLENS_Product_Editor {
                         note($('#wl-title-note'), msg, 'error');
                     }
                 });
-            });
-
-            /* ── RankMath: ensure focus keyword on form submit ───── */
-            $('#post').on('submit', function() {
-                if (lastRmFocusKw) {
-                    var fkEl = document.querySelector('#rank-math-field-focus_keyword') ||
-                               document.querySelector('input[name="rank_math_focus_keyword"]');
-                    if (fkEl && !fkEl.value) {
-                        fkEl.value = lastRmFocusKw;
-                    }
-                }
             });
 
             /* ── WhatsApp copy button ────────────────────────────── */
