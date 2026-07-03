@@ -510,6 +510,15 @@ class WOOLENS_Bulk_Generator {
             update_post_meta( $product_id, '_woolens_seo_desc',  sanitize_text_field( $result['seo_description'] ?? '' ) );
         }
 
+        // Save focus keyword
+        if ( $want_seo && ! empty( $result['focus_keyword'] ) ) {
+            if ( defined( 'WPSEO_VERSION' ) ) {
+                update_post_meta( $product_id, '_yoast_wpseo_focuskw', sanitize_text_field( $result['focus_keyword'] ) );
+            } elseif ( defined( 'RANK_MATH_VERSION' ) ) {
+                update_post_meta( $product_id, 'rank_math_focus_keyword', sanitize_text_field( $result['focus_keyword'] ) );
+            }
+        }
+
         // Increment usage after successful save
         $new_count = WOOLENS_Rate_Limiter::increment( $uid );
 

@@ -435,11 +435,18 @@ class WOOLENS_Product_Editor {
                                 if (hasYoast) {
                                     $('#yoast_wpseo_title').val(d.seo_title).trigger('input');
                                     $('#yoast_wpseo_metadesc').val(d.seo_description).trigger('input');
+                                    if (d.focus_keyword) {
+                                        $('#yoast_wpseo_focuskw').val(d.focus_keyword).trigger('input');
+                                    }
                                 } else if (window.rankMathEditor) {
                                     wp.data && wp.data.dispatch('rank-math') &&
                                         wp.data.dispatch('rank-math').updateMeta('title', d.seo_title);
                                     wp.data && wp.data.dispatch('rank-math') &&
                                         wp.data.dispatch('rank-math').updateMeta('description', d.seo_description);
+                                    if (d.focus_keyword) {
+                                        wp.data && wp.data.dispatch('rank-math') &&
+                                            wp.data.dispatch('rank-math').updateMeta('focusKeyword', d.focus_keyword);
+                                    }
                                 }
                                 if (!hasSeo) {
                                     note($('#wl-desc-note'),
@@ -597,6 +604,14 @@ class WOOLENS_Product_Editor {
                     update_post_meta( $pid, '_woolens_seo_title', sanitize_text_field( $result['seo_title'] ) );
                     update_post_meta( $pid, '_woolens_seo_desc',  sanitize_text_field( $result['seo_description'] ?? '' ) );
                 }
+                // Save focus keyword
+                if ( ! empty( $result['focus_keyword'] ) ) {
+                    if ( defined( 'WPSEO_VERSION' ) ) {
+                        update_post_meta( $pid, '_yoast_wpseo_focuskw', sanitize_text_field( $result['focus_keyword'] ) );
+                    } elseif ( defined( 'RANK_MATH_VERSION' ) ) {
+                        update_post_meta( $pid, 'rank_math_focus_keyword', sanitize_text_field( $result['focus_keyword'] ) );
+                    }
+                }
             }
 
             // Elementor cleanup
@@ -629,6 +644,7 @@ class WOOLENS_Product_Editor {
             'tags'              => $want_tags ? ( $result['tags'] ?? '' ) : '',
             'seo_title'         => ( $want_seo && $is_pro ) ? ( $result['seo_title'] ?? '' ) : '',
             'seo_description'   => ( $want_seo && $is_pro ) ? ( $result['seo_description'] ?? '' ) : '',
+            'focus_keyword'     => ( $want_seo && $is_pro ) ? ( $result['focus_keyword'] ?? '' ) : '',
             'used'              => $new_count,
             'limit'             => $limit,
             'remaining'         => max( 0, $limit - $new_count ),

@@ -10,8 +10,8 @@ class WOOLENS_AI_Client {
         'both_pro'    => 1800,  // pro — HTML with bullets
         'both_tags'       => 1100, // free + tags
         'both_pro_tags'   => 1900, // pro + tags
-        'both_seo'        => 1300, // free + seo
-        'both_pro_seo'    => 2100, // pro + tags + seo
+        'both_seo'        => 1400, // free + seo + focus_keyword
+        'both_pro_seo'    => 2200, // pro + tags + seo + focus_keyword
     ];
 
     const PROMPTS = [
@@ -31,10 +31,10 @@ class WOOLENS_AI_Client {
         'both_pro_tags' => 'Analyze this product image. Write: (1) a product title under 60 characters, (2) a short catchy tagline under 10 words, (3) a structured HTML description: opening <p> paragraph (2-3 sentences with keywords), then <ul> list of 4-5 features as <li><strong>Label:</strong> detail</li>, then closing <p> summary, (4) a short description of 1-2 sentences under 150 characters, (5) 5 to 8 relevant product tags as a comma-separated list. Language: %s. Tone: %s. Respond with ONLY raw JSON: {"title":"Your Product Title","tagline":"Short catchy heading","description":"<p>Intro.</p><ul><li><strong>Label:</strong> detail</li></ul><p>Summary.</p>","short_description":"Brief summary.","tags":"tag1, tag2, tag3","seo_title":"","seo_description":""}',
 
         // Pro + tags + SEO
-        'both_pro_seo' => 'Analyze this product image. Write: (1) a product title under 60 characters, (2) a short catchy tagline under 10 words, (3) a structured HTML description: opening <p> paragraph (2-3 sentences with keywords), then <ul> list of 4-5 features as <li><strong>Label:</strong> detail</li>, then closing <p> summary, (4) a short description of 1-2 sentences under 150 characters, (5) 5 to 8 relevant product tags as comma-separated list, (6) an SEO meta title under 60 characters optimized for search engines, (7) an SEO meta description between 120 and 155 characters. Language: %s. Tone: %s. Respond with ONLY raw JSON: {"title":"Your Product Title","tagline":"Short catchy heading","description":"<p>Intro.</p><ul><li><strong>Label:</strong> detail</li></ul><p>Summary.</p>","short_description":"Brief summary.","tags":"tag1, tag2, tag3","seo_title":"SEO Title Here","seo_description":"SEO meta description here between 120-155 chars."}',
+        'both_pro_seo' => 'Analyze this product image. Write: (1) a product title under 60 characters, (2) a short catchy tagline under 10 words, (3) a structured HTML description: opening <p> paragraph (2-3 sentences with keywords), then <ul> list of 4-5 features as <li><strong>Label:</strong> detail</li>, then closing <p> summary, (4) a short description of 1-2 sentences under 150 characters, (5) 5 to 8 relevant product tags as comma-separated list, (6) an SEO meta title under 60 characters optimized for search engines, (7) an SEO meta description between 120 and 155 characters, (8) a focus keyword of 2-4 words that best describes this product for Google search. Language: %s. Tone: %s. Respond with ONLY raw JSON: {"title":"Your Product Title","tagline":"Short catchy heading","description":"<p>Intro.</p><ul><li><strong>Label:</strong> detail</li></ul><p>Summary.</p>","short_description":"Brief summary.","tags":"tag1, tag2, tag3","seo_title":"SEO Title Here","seo_description":"SEO meta description here between 120-155 chars.","focus_keyword":"focus keyword here"}',
 
         // Free + SEO (no tags)
-        'both_seo'    => 'Analyze this product image. Write: (1) a product title under 60 characters, (2) a short catchy tagline under 10 words, (3) a single SEO-friendly paragraph of 80 to 120 words — no bullet points or HTML, (4) a short description of 1-2 sentences under 150 characters, (5) an SEO meta title under 60 characters, (6) an SEO meta description between 120 and 155 characters. Language: %s. Tone: %s. Respond with ONLY raw JSON: {"title":"Your Product Title","tagline":"Short catchy heading","description":"SEO paragraph here.","short_description":"Brief summary.","tags":"","seo_title":"SEO Title Here","seo_description":"SEO meta description here."}',
+        'both_seo'    => 'Analyze this product image. Write: (1) a product title under 60 characters, (2) a short catchy tagline under 10 words, (3) a single SEO-friendly paragraph of 80 to 120 words — no bullet points or HTML, (4) a short description of 1-2 sentences under 150 characters, (5) an SEO meta title under 60 characters, (6) an SEO meta description between 120 and 155 characters, (7) a focus keyword of 2-4 words that best describes this product for Google search. Language: %s. Tone: %s. Respond with ONLY raw JSON: {"title":"Your Product Title","tagline":"Short catchy heading","description":"SEO paragraph here.","short_description":"Brief summary.","tags":"","seo_title":"SEO Title Here","seo_description":"SEO meta description here.","focus_keyword":"focus keyword here"}',
     ];
 
     private static function resolve_prompt_key( string $mode, bool $is_pro, bool $want_tags, bool $want_seo ): string {
@@ -199,6 +199,7 @@ class WOOLENS_AI_Client {
         $short_desc  = wp_kses_post(        $parsed['short_description'] ?? '' );
         $seo_title   = sanitize_text_field( $parsed['seo_title']         ?? '' );
         $seo_desc    = sanitize_text_field( $parsed['seo_description']   ?? '' );
+        $focus_kw    = sanitize_text_field( $parsed['focus_keyword']     ?? '' );
 
         // Sanitize tags: comma-separated, each tag sanitized
         $raw_tags = $parsed['tags'] ?? '';
@@ -218,6 +219,7 @@ class WOOLENS_AI_Client {
                 'tags'              => '',
                 'seo_title'         => '',
                 'seo_description'   => '',
+                'focus_keyword'     => '',
                 '_debug'            => 'Both fields empty after parse. Keys found: ' . implode( ', ', array_keys( $parsed ) ),
             );
         }
@@ -234,6 +236,7 @@ class WOOLENS_AI_Client {
             'tags'              => $tags,
             'seo_title'         => $seo_title,
             'seo_description'   => $seo_desc,
+            'focus_keyword'     => $focus_kw,
         );
     }
 
