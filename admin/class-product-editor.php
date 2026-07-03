@@ -416,18 +416,19 @@ class WOOLENS_Product_Editor {
                         if (wantTags && d.tags) {
                             try {
                                 var $tagInput = $('#new-tag-product_tag');
-                                if ($tagInput.length) {
+                                var $tagAddBtn = $('#tagadd-product_tag');
+                                if ($tagInput.length && $tagAddBtn.length) {
                                     $('.tagchecklist[data-wp_taxonomy="product_tag"] .ntdelbutton').each(function(){ $(this).click(); });
                                     var tagList = d.tags.split(',').map(function(t){ return t.trim(); }).filter(Boolean);
                                     var tagIdx = 0;
-                                    function addNextTag() {
+                                    var addNextTag = function() {
                                         if (tagIdx >= tagList.length) return;
                                         $tagInput.val(tagList[tagIdx]);
-                                        $('#tagadd-product_tag').click();
+                                        $tagAddBtn.trigger('click');
                                         tagIdx++;
-                                        setTimeout(addNextTag, 400);
-                                    }
-                                    addNextTag();
+                                        setTimeout(addNextTag, 500);
+                                    };
+                                    setTimeout(addNextTag, 100);
                                 }
                             } catch(e) {}
                         }
@@ -442,9 +443,19 @@ class WOOLENS_Product_Editor {
                                         $('#yoast_wpseo_focuskw').val(d.focus_keyword).trigger('input');
                                     }
                                 } else {
-                                    // Classic editor: update DOM inputs directly
+                                    // RankMath classic editor: use React native setter to bypass controlled component
                                     if (d.focus_keyword) {
-                                        $('input[name="rank_math_focus_keyword"]').val(d.focus_keyword).trigger('input');
+                                        var fkInput = document.querySelector('input[name="rank_math_focus_keyword"]');
+                                        if (fkInput) {
+                                            try {
+                                                var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                                                nativeSetter.call(fkInput, d.focus_keyword);
+                                                fkInput.dispatchEvent(new Event('input', { bubbles: true }));
+                                                fkInput.dispatchEvent(new Event('change', { bubbles: true }));
+                                            } catch(e) {
+                                                $(fkInput).val(d.focus_keyword).trigger('input').trigger('change');
+                                            }
+                                        }
                                     }
                                     // Gutenberg fallback via wp.data
                                     if (window.rankMathEditor && window.wp && window.wp.data) {
