@@ -460,25 +460,33 @@ class WOOLENS_Product_Editor {
                                             }
                                         } catch(e) {}
                                     }
-                                    // Classic editor: set DOM input + trigger RankMath's keyup analysis
+                                    // Classic editor: keep re-applying until value sticks
                                     if (d.focus_keyword) {
                                         lastRmFocusKw = d.focus_keyword;
-                                        var fkSetValue = function(val) {
-                                            var fkEl = document.querySelector('#rank-math-field-focus_keyword') ||
-                                                       document.querySelector('input[name="rank_math_focus_keyword"]');
+                                        var rmFkTarget  = d.focus_keyword;
+                                        var rmFkStable  = 0;
+                                        var rmFkTimer   = null;
+                                        var rmFkApply   = function() {
+                                            var fkEl = document.querySelector('input[name="rank_math_focus_keyword"]') ||
+                                                       document.querySelector('#rank-math-field-focus_keyword');
                                             if (!fkEl) return;
+                                            if (fkEl.value === rmFkTarget) {
+                                                rmFkStable++;
+                                                if (rmFkStable >= 6) { clearInterval(rmFkTimer); }
+                                                return;
+                                            }
+                                            rmFkStable = 0;
                                             try {
-                                                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(fkEl, val);
-                                            } catch(e) { fkEl.value = val; }
+                                                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(fkEl, rmFkTarget);
+                                            } catch(e) { fkEl.value = rmFkTarget; }
                                             fkEl.dispatchEvent(new Event('input', { bubbles: true }));
                                             fkEl.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
                                             $(fkEl).trigger('input').trigger('keyup');
                                         };
-                                        fkSetValue(d.focus_keyword);
-                                        // Re-apply at intervals in case component re-renders clear the value
-                                        [200, 600, 1200].forEach(function(ms) {
-                                            setTimeout(function() { fkSetValue(d.focus_keyword); }, ms);
-                                        });
+                                        rmFkApply();
+                                        rmFkTimer = setInterval(rmFkApply, 150);
+                                        // Hard stop after 10 seconds
+                                        setTimeout(function() { clearInterval(rmFkTimer); }, 10000);
                                     }
                                 }
                                 if (!hasSeo) {
