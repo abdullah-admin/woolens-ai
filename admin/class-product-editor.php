@@ -221,6 +221,7 @@ class WOOLENS_Product_Editor {
             var hasYoast  = <?php echo $has_yoast ? 'true' : 'false'; ?>;
             var currency  = <?php echo wp_json_encode( html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) ); ?>;
             var lastGenData = null;
+            var lastRmFocusKw = '';
             var savedWa   = <?php echo wp_json_encode( $saved_wa ?: '' ); ?>;
 
             var statusHtml =
@@ -449,7 +450,7 @@ class WOOLENS_Product_Editor {
                                         $('#yoast_wpseo_focuskw').val(d.focus_keyword).trigger('input');
                                     }
                                 } else {
-                                    // RankMath: try wp.data dispatch first (works in classic + Gutenberg)
+                                    // RankMath: try wp.data dispatch (Gutenberg mode)
                                     if (window.wp && window.wp.data) {
                                         try {
                                             wp.data.dispatch('rank-math').updateMeta('title', d.seo_title);
@@ -459,27 +460,25 @@ class WOOLENS_Product_Editor {
                                             }
                                         } catch(e) {}
                                     }
-                                    // Also set DOM input directly for classic editor
+                                    // Classic editor: set DOM input + trigger RankMath's keyup analysis
                                     if (d.focus_keyword) {
-                                        var fkInput = document.querySelector('#rank-math-field-focus_keyword') ||
-                                                      document.querySelector('input[name="rank_math_focus_keyword"]');
-                                        if (fkInput) {
+                                        lastRmFocusKw = d.focus_keyword;
+                                        var fkSetValue = function(val) {
+                                            var fkEl = document.querySelector('#rank-math-field-focus_keyword') ||
+                                                       document.querySelector('input[name="rank_math_focus_keyword"]');
+                                            if (!fkEl) return;
                                             try {
-                                                var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-                                                nativeSetter.call(fkInput, d.focus_keyword);
-                                            } catch(e) { fkInput.value = d.focus_keyword; }
-                                            fkInput.dispatchEvent(new Event('input', { bubbles: true }));
-                                            fkInput.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: ' ' }));
-                                            // jQuery trigger for jQuery-bound RankMath handlers
-                                            $(fkInput).trigger('input').trigger('keyup');
-                                            // Safety: re-set after React may re-render
-                                            setTimeout(function() {
-                                                if (fkInput.value !== d.focus_keyword) {
-                                                    fkInput.value = d.focus_keyword;
-                                                    $(fkInput).trigger('input').trigger('keyup');
-                                                }
-                                            }, 600);
-                                        }
+                                                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(fkEl, val);
+                                            } catch(e) { fkEl.value = val; }
+                                            fkEl.dispatchEvent(new Event('input', { bubbles: true }));
+                                            fkEl.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+                                            $(fkEl).trigger('input').trigger('keyup');
+                                        };
+                                        fkSetValue(d.focus_keyword);
+                                        // Re-apply at intervals in case component re-renders clear the value
+                                        [200, 600, 1200].forEach(function(ms) {
+                                            setTimeout(function() { fkSetValue(d.focus_keyword); }, ms);
+                                        });
                                     }
                                 }
                                 if (!hasSeo) {
@@ -519,6 +518,17 @@ class WOOLENS_Product_Editor {
                         note($('#wl-title-note'), msg, 'error');
                     }
                 });
+            });
+
+            /* ── RankMath: ensure focus keyword on form submit ───── */
+            $('#post').on('submit', function() {
+                if (lastRmFocusKw) {
+                    var fkEl = document.querySelector('#rank-math-field-focus_keyword') ||
+                               document.querySelector('input[name="rank_math_focus_keyword"]');
+                    if (fkEl && !fkEl.value) {
+                        fkEl.value = lastRmFocusKw;
+                    }
+                }
             });
 
             /* ── WhatsApp copy button ────────────────────────────── */
