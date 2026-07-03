@@ -468,9 +468,17 @@ class WOOLENS_Product_Editor {
                                                 var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
                                                 nativeSetter.call(fkInput, d.focus_keyword);
                                             } catch(e) { fkInput.value = d.focus_keyword; }
-                                            ['input','change','keyup'].forEach(function(ev) {
-                                                fkInput.dispatchEvent(new Event(ev, { bubbles: true }));
-                                            });
+                                            fkInput.dispatchEvent(new Event('input', { bubbles: true }));
+                                            fkInput.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: ' ' }));
+                                            // jQuery trigger for jQuery-bound RankMath handlers
+                                            $(fkInput).trigger('input').trigger('keyup');
+                                            // Safety: re-set after React may re-render
+                                            setTimeout(function() {
+                                                if (fkInput.value !== d.focus_keyword) {
+                                                    fkInput.value = d.focus_keyword;
+                                                    $(fkInput).trigger('input').trigger('keyup');
+                                                }
+                                            }, 600);
                                         }
                                     }
                                 }
