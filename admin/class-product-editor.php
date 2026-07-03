@@ -418,13 +418,16 @@ class WOOLENS_Product_Editor {
                                 var $tagInput = $('#new-tag-product_tag');
                                 if ($tagInput.length) {
                                     $('.tagchecklist[data-wp_taxonomy="product_tag"] .ntdelbutton').each(function(){ $(this).click(); });
-                                    var tagList = d.tags.split(',');
-                                    tagList.forEach(function(tag){
-                                        tag = tag.trim();
-                                        if (!tag) return;
-                                        $tagInput.val(tag);
+                                    var tagList = d.tags.split(',').map(function(t){ return t.trim(); }).filter(Boolean);
+                                    var tagIdx = 0;
+                                    function addNextTag() {
+                                        if (tagIdx >= tagList.length) return;
+                                        $tagInput.val(tagList[tagIdx]);
                                         $('#tagadd-product_tag').click();
-                                    });
+                                        tagIdx++;
+                                        setTimeout(addNextTag, 400);
+                                    }
+                                    addNextTag();
                                 }
                             } catch(e) {}
                         }
@@ -438,14 +441,18 @@ class WOOLENS_Product_Editor {
                                     if (d.focus_keyword) {
                                         $('#yoast_wpseo_focuskw').val(d.focus_keyword).trigger('input');
                                     }
-                                } else if (window.rankMathEditor) {
-                                    wp.data && wp.data.dispatch('rank-math') &&
-                                        wp.data.dispatch('rank-math').updateMeta('title', d.seo_title);
-                                    wp.data && wp.data.dispatch('rank-math') &&
-                                        wp.data.dispatch('rank-math').updateMeta('description', d.seo_description);
+                                } else {
+                                    // Classic editor: update DOM inputs directly
                                     if (d.focus_keyword) {
-                                        wp.data && wp.data.dispatch('rank-math') &&
-                                            wp.data.dispatch('rank-math').updateMeta('focusKeyword', d.focus_keyword);
+                                        $('input[name="rank_math_focus_keyword"]').val(d.focus_keyword).trigger('input');
+                                    }
+                                    // Gutenberg fallback via wp.data
+                                    if (window.rankMathEditor && window.wp && window.wp.data) {
+                                        try {
+                                            wp.data.dispatch('rank-math').updateMeta('title', d.seo_title);
+                                            wp.data.dispatch('rank-math').updateMeta('description', d.seo_description);
+                                            if (d.focus_keyword) wp.data.dispatch('rank-math').updateMeta('focusKeyword', d.focus_keyword);
+                                        } catch(e) {}
                                     }
                                 }
                                 if (!hasSeo) {
