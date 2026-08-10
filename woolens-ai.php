@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name:       WooLens AI
- * Plugin URI:        https://woolensai.site
+ * Plugin URI:        https://www.woolensai.site
  * Description:       WooLens AI analyzes your WooCommerce product image and automatically writes the title and description for you. No typing. No ChatGPT tabs. Just click and done.
  * Version:           1.4.0
  * Author:            WooLens AI
