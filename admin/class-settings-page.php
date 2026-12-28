@@ -42,7 +42,7 @@ class WOOLENS_Settings_Page {
         return (string) get_option( $key, $default );
     }
 
-    /* ── Pro check via API (cached 1 hour) ───────────────────────── */
+    /* ── Pro check via API (cached 10 minutes) ───────────────────── */
     public static function is_pro( bool $force_fresh = false ): bool {
         $token = get_option( 'woolens_auth_token', '' );
         if ( empty( $token ) ) return false;
@@ -62,18 +62,42 @@ class WOOLENS_Settings_Page {
 
         if ( is_wp_error( $res ) ) return false;
 
-        $data   = json_decode( wp_remote_retrieve_body( $res ), true );
+        $code = wp_remote_retrieve_response_code( $res );
+        $data = json_decode( wp_remote_retrieve_body( $res ), true );
+
+        if ( $code === 401 ) {
+            set_transient( 'woolens_auth_error', 'Your WooLens account session expired or was invalidated. Please disconnect and reconnect your account.', 10 * MINUTE_IN_SECONDS );
+            delete_transient( $cache_key );
+            delete_user_meta( get_current_user_id(), 'woolens_pro' );
+            return false;
+        }
+
+        if ( $code === 403 && ! empty( $data['error'] ) ) {
+            set_transient( 'woolens_auth_error', sanitize_text_field( $data['error'] ), 10 * MINUTE_IN_SECONDS );
+        } elseif ( $code === 200 ) {
+            delete_transient( 'woolens_auth_error' );
+        }
+
         $is_pro = ! empty( $data['is_pro'] );
 
         set_transient( $cache_key, $is_pro ? '1' : '0', 10 * MINUTE_IN_SECONDS );
         update_user_meta( get_current_user_id(), 'woolens_pro', $is_pro ? '1' : '' );
 
-        if ( ! empty( $data['plan_label'] ) )
+        if ( array_key_exists( 'plan_expires', (array) $data ) ) {
+            update_option( 'woolens_auth_plan_expires', sanitize_text_field( (string) ( $data['plan_expires'] ?? '' ) ) );
+        }
+        if ( ! empty( $data['plan'] ) ) {
+            update_option( 'woolens_auth_plan', sanitize_text_field( $data['plan'] ) );
+        }
+        if ( ! empty( $data['plan_label'] ) ) {
             update_option( 'woolens_auth_plan_label', sanitize_text_field( $data['plan_label'] ) );
-        if ( isset( $data['sites_limit'] ) )
+        }
+        if ( isset( $data['sites_limit'] ) ) {
             update_option( 'woolens_auth_sites_limit', (int) $data['sites_limit'] );
-        if ( isset( $data['sites_used'] ) )
+        }
+        if ( isset( $data['sites_used'] ) ) {
             update_option( 'woolens_auth_sites_used', (int) $data['sites_used'] );
+        }
 
         return $is_pro;
     }
@@ -119,25 +143,39 @@ class WOOLENS_Settings_Page {
             update_option( 'woolens_auth_plan',         sanitize_text_field( $data['plan']         ?? 'free' ) );
             update_option( 'woolens_auth_plan_expires', sanitize_text_field( $data['plan_expires'] ?? '' ) );
 
-            // Clear pro cache so next request re-checks
+            // Clear stale error & pro cache so next request re-checks
+            delete_transient( 'woolens_auth_error' );
             delete_transient( 'woolens_pro_' . substr( md5( $data['token'] ), 0, 16 ) );
 
             add_settings_error( self::OPT_GRP, 'account_ok', 'Account connected successfully! Welcome, ' . esc_html( $data['name'] ?? $email ) . '.', 'success' );
         }
 
-        // Disconnect account (logout)
+        // Disconnect account (logout + unlink site on server)
         if (
             isset( $_POST['woolens_disconnect_account'] ) &&
             check_admin_referer( 'woolens_account_nonce' )
         ) {
             $old_token = get_option( 'woolens_auth_token', '' );
-            if ( $old_token ) delete_transient( 'woolens_pro_' . substr( md5( $old_token ), 0, 16 ) );
+            if ( $old_token ) {
+                wp_remote_post( rtrim( WOOLENS_SERVER_URL, '/' ) . '/api/license/disconnect', [
+                    'timeout'  => 5,
+                    'blocking' => false,
+                    'headers'  => [ 'Content-Type' => 'application/json' ],
+                    'body'     => wp_json_encode( [ 'token' => $old_token, 'site' => home_url() ] ),
+                ] );
+                delete_transient( 'woolens_pro_' . substr( md5( $old_token ), 0, 16 ) );
+            }
 
+            delete_transient( 'woolens_auth_error' );
             delete_option( 'woolens_auth_token' );
             delete_option( 'woolens_auth_name' );
             delete_option( 'woolens_auth_email' );
             delete_option( 'woolens_auth_plan' );
             delete_option( 'woolens_auth_plan_expires' );
+            delete_option( 'woolens_auth_plan_label' );
+            delete_option( 'woolens_auth_sites_limit' );
+            delete_option( 'woolens_auth_sites_used' );
+            delete_metadata( 'user', 0, 'woolens_pro', '', true );
 
             add_settings_error( self::OPT_GRP, 'account_removed', 'Account disconnected.', 'success' );
         }
@@ -161,43 +199,12 @@ class WOOLENS_Settings_Page {
             }
         }
 
-        // Refresh Pro status — call API fresh, update plan_expires, reset transient
+        // Refresh Pro status — force fresh check via is_pro(true)
         if (
             isset( $_POST['woolens_refresh_status'] ) &&
             check_admin_referer( 'woolens_account_nonce' )
         ) {
-            $token = get_option( 'woolens_auth_token', '' );
-            if ( $token ) {
-                $cache_key = 'woolens_pro_' . substr( md5( $token ), 0, 16 );
-                $refreshed = false;
-
-                $res = wp_remote_post( rtrim( WOOLENS_SERVER_URL, '/' ) . '/api/license/check', [
-                        'timeout' => 8,
-                        'headers' => [ 'Content-Type' => 'application/json' ],
-                        'body'    => wp_json_encode( [ 'token' => $token, 'site' => home_url() ] ),
-                    ] );
-                if ( ! is_wp_error( $res ) ) {
-                    $d = json_decode( wp_remote_retrieve_body( $res ), true );
-                    if ( isset( $d['is_pro'] ) ) {
-                        $is_pro = ! empty( $d['is_pro'] );
-                        set_transient( $cache_key, $is_pro ? '1' : '0', HOUR_IN_SECONDS );
-                        update_user_meta( get_current_user_id(), 'woolens_pro', $is_pro ? '1' : '' );
-                        if ( ! empty( $d['plan_expires'] ) )
-                            update_option( 'woolens_auth_plan_expires', sanitize_text_field( $d['plan_expires'] ) );
-                        if ( ! empty( $d['plan_label'] ) )
-                            update_option( 'woolens_auth_plan_label', sanitize_text_field( $d['plan_label'] ) );
-                        if ( isset( $d['sites_limit'] ) )
-                            update_option( 'woolens_auth_sites_limit', (int) $d['sites_limit'] );
-                        if ( isset( $d['sites_used'] ) )
-                            update_option( 'woolens_auth_sites_used', (int) $d['sites_used'] );
-                        $refreshed = true;
-                    }
-                }
-
-                if ( ! $refreshed ) {
-                    delete_transient( $cache_key );
-                }
-            }
+            self::is_pro( true );
             add_settings_error( self::OPT_GRP, 'status_refreshed', 'Plan status refreshed.', 'success' );
         }
 
@@ -225,6 +232,7 @@ $status       = WOOLENS_Rate_Limiter::status( $uid );
         $auth_plan_label   = get_option( 'woolens_auth_plan_label',   '' );
         $auth_sites_limit  = (int) get_option( 'woolens_auth_sites_limit', 3 );
         $auth_sites_used   = (int) get_option( 'woolens_auth_sites_used',  0 );
+        $auth_error        = get_transient( 'woolens_auth_error' );
         $server_url        = WOOLENS_SERVER_URL;
         $connected         = ! empty( $auth_token );
         $disabled          = $connected ? '' : 'disabled';
@@ -294,6 +302,11 @@ $status       = WOOLENS_Rate_Limiter::status( $uid );
                 <div class="wl-card-body">
 
                     <?php if ( $connected ): ?>
+                        <?php if ( $auth_error ): ?>
+                            <div style="background:#fcf0f1;border:1px solid #d63638;border-radius:4px;padding:10px 14px;margin-bottom:14px;font-size:12px;font-weight:600;color:#d63638;">
+                                <?php echo esc_html( $auth_error ); ?>
+                            </div>
+                        <?php endif; ?>
                         <!-- Connected state -->
                         <div class="wl-account-info" style="margin-bottom:14px">
                             <div class="wl-account-avatar"><?php echo esc_html( strtoupper( substr( $auth_name ?: $auth_email, 0, 1 ) ) ); ?></div>
@@ -497,10 +510,6 @@ $status       = WOOLENS_Rate_Limiter::status( $uid );
 
                     </div>
                 </div>
-
-                <!-- Simulate Pro (debug only) -->
-                <?php if ( defined( 'WP_DEBUG' ) && WP_DEBUG && current_user_can( 'manage_options' ) ): ?>
-                <?php endif; ?>
 
                 <p><button type="submit" class="button button-primary" <?php echo $disabled; ?>>Save Settings</button></p>
             </form>

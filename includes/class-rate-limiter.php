@@ -21,7 +21,9 @@ class WOOLENS_Rate_Limiter {
     }
 
     public static function can_generate( int $user_id ): bool {
-        if ( get_user_meta( $user_id, 'woolens_pro', true ) ) return true;
+        if ( class_exists( 'WOOLENS_Settings_Page' ) && WOOLENS_Settings_Page::is_pro() ) {
+            return true;
+        }
         return self::get_usage( $user_id ) < self::daily_limit();
     }
 
@@ -60,9 +62,9 @@ class WOOLENS_Rate_Limiter {
     }
 
     public static function status( int $user_id ): array {
-        $is_pro    = (bool) get_user_meta( $user_id, 'woolens_pro', true );
-        $used      = self::get_usage( $user_id );
-        $limit     = $is_pro ? 0 : self::daily_limit();
+        $is_pro = class_exists( 'WOOLENS_Settings_Page' ) && WOOLENS_Settings_Page::is_pro();
+        $used   = self::get_usage( $user_id );
+        $limit  = $is_pro ? 0 : self::daily_limit();
         return [
             'is_pro'    => $is_pro,
             'used'      => $used,

@@ -2,25 +2,23 @@
 
 **From image to words — instantly.**
 
-WooLens AI analyzes your WooCommerce product image and automatically writes the title and description for you. No typing. No ChatGPT tabs. Just click and done.
+WooLens AI analyzes your WooCommerce product image and automatically writes the title, descriptions, tags, SEO meta, and WhatsApp share message for you.
 
 ---
 
 ## How it works
 
-1. Set a featured image on your WooCommerce product
-2. Click **Generate title** or **Generate description**
-3. WooLens AI sends the image to Google Gemini
-4. AI analyzes the image and writes the content
-5. Fields are filled automatically — edit if needed, then save
+1. Connect your WooLens AI account in **WooLens AI → Settings**
+2. Enter your free Google AI Studio (Gemini) API key
+3. Open any product, set a featured image, and click **Generate with WooLens AI**
+4. Choose which fields to generate (Title, Description, Short Description, Tags, SEO Meta, WhatsApp Message)
+5. Fields are filled and saved automatically
 
 ---
 
-## Supported AI Provider
+## Supported AI Model
 
-| Provider | Free Model | Pro Models |
-|---|---|---|
-| Google Gemini | gemini-3.1-flash-lite | gemini-3.1-flash-lite, gemini-2.5-pro, gemini-2.5-flash, gemini-2.0-flash, gemini-1.5-flash, gemini-1.5-pro |
+WooLens AI uses Google Gemini (`gemini-3.1-flash-lite`) for fast, vision-based product content generation across all plans.
 
 ---
 
@@ -28,23 +26,24 @@ WooLens AI analyzes your WooCommerce product image and automatically writes the 
 
 | Feature | Free | Pro |
 |---|---|---|
-| Generate title | Yes | Yes |
-| Generate description | Yes | Yes |
+| Product title, description, short description & tags | Yes | Yes |
 | Daily limit | 10/day | Unlimited |
-| Output language | English only | Urdu, Arabic, Hindi, French, Spanish & more |
-| AI models | gemini-3.1-flash-lite only | 6 Gemini models |
-| Custom providers (Groq, Mistral etc.) | No | Coming soon |
-| Bulk generation | No | Coming soon |
-| Priority support | No | Yes |
+| Output language | English only | 11 languages (English, Roman Urdu, Urdu, Arabic, Hindi, French, Spanish, German, Turkish, Bengali, Malay) |
+| Structured HTML descriptions with bullets & taglines | No | Yes |
+| Bulk Generate (existing products, up to 30/batch) | No | Yes |
+| Bulk Products Creator (upload images by category, up to 30/batch) | No | Yes |
+| SEO Meta & Focus Keyword (Yoast SEO & RankMath) | No | Yes |
+| 1-Click WhatsApp Message Generator | No | Yes |
+| Connected Sites | — | 3 to 25 sites (based on plan) |
 
 ---
 
 ## Installation
 
-1. Upload `woolens-ai` folder to `/wp-content/plugins/`
-2. Activate in **Plugins → Installed Plugins**
-3. Go to **WooLens AI** in the sidebar → enter your Gemini API key
-4. Open any product, set a featured image, click **Generate title** or **Generate description**
+1. Upload `woolens-ai.zip` via **Plugins → Add New → Upload Plugin** and activate
+2. Go to **WooLens AI** in the WordPress sidebar → connect your `woolensai.site` account
+3. Enter your Google AI Studio Gemini API key
+4. Open any WooCommerce product, set a featured image, and click **Generate with WooLens AI**
 
 ---
 
@@ -61,10 +60,9 @@ WooLens AI analyzes your WooCommerce product image and automatically writes the 
 
 - API keys stored server-side in WordPress options (never exposed to browser)
 - All AJAX requests protected by WordPress nonces
-- Capability check on every request (`edit_products`)
-- Image host validation (only your own site images)
-- Image MIME type validation
-- Input sanitization throughout
+- Capability check on every request (`edit_products` / `manage_options`)
+- Same-site image host validation & decoded binary image verification
+- Input sanitization & output escaping throughout
 
 ---
 
@@ -75,10 +73,14 @@ woolens-ai/
 ├── woolens-ai.php                  ← Plugin bootstrap
 ├── includes/
 │   ├── class-rate-limiter.php      ← Daily usage tracking
-│   └── class-ai-client.php         ← Gemini API integration
+│   ├── class-ai-client.php         ← Gemini API integration
+│   └── class-updater.php           ← Plugin update checker
 ├── admin/
-│   ├── class-settings-page.php     ← WooLens AI settings page
-│   └── class-product-editor.php    ← Product page buttons + AJAX
+│   ├── class-settings-page.php     ← Account connect & settings
+│   ├── class-product-editor.php    ← Single product generator + AJAX
+│   ├── class-bulk-generator.php    ← Bulk generate for existing products
+│   ├── class-bulk-products.php     ← Bulk create products from images
+│   └── class-deactivation.php      ← Deactivation feedback modal
 └── assets/
     └── css/admin.css
 ```
@@ -87,20 +89,15 @@ woolens-ai/
 
 ## Changelog
 
-### 1.2.0
-- Switched default model to gemini-3.1-flash-lite (faster, more cost-efficient)
-- Fixed: image change not reflected until product was saved
-- Removed emoji icons from admin UI for native WordPress feel
+### 1.4.2
+- Fixed: Popup field checkboxes (Title, Description, Short Description) now respected in single & bulk generators
+- Fixed: `resolve_prompt_key()` now generates SEO meta & focus keyword when Tags are unchecked on Pro
+- Fixed: Elementor layout data is only cleared when Description is actually replaced
+- Fixed: Bulk Products now uses store WooCommerce currency symbol instead of hardcoded `Rs.`
+- Fixed: Disconnecting account now unlinks site from server and clears `woolens_pro` user meta
+- Security: Added decoded image binary check in Bulk Products and XSS escaping in SEO fallback notice
 
-### 1.1.0
-- Per-user daily rate limiting
-- Testing mode for admins (100 requests/day)
-- Usage progress bar on product editor
-- Multilingual output (Pro)
-
-### 1.0.0
-- Initial release
-- Google Gemini vision API integration
-- Generate title, description, or both from product image
-- Free (10/day) and Pro (unlimited) plans
-- Secure image validation
+### 1.4.1
+- Updated plugin server URL and URI to `www.woolensai.site`
+- Added focus keyword generation for Yoast SEO and RankMath
+- Added Bulk Generate, Bulk Products, WhatsApp Message, and Deactivation Feedback

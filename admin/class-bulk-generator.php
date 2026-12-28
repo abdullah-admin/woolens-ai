@@ -257,8 +257,11 @@ class WOOLENS_Bulk_Generator {
             var DELAY     = <?php echo (int) self::DELAY_MS; ?>;
 
             // User-selected options from popup
-            var wantTags = true;
-            var wantSeo  = <?php echo $has_seo ? 'true' : 'false'; ?>;
+            var wantTitle = true;
+            var wantDesc  = true;
+            var wantShort = true;
+            var wantTags  = true;
+            var wantSeo   = <?php echo $has_seo ? 'true' : 'false'; ?>;
 
             // Popup
             $('#wl-bulk-start').on('click', function(){
@@ -275,8 +278,15 @@ class WOOLENS_Bulk_Generator {
             });
 
             $('#wlb-popup-confirm').on('click', function(){
-                wantTags = $('#wlb-chk-tags').is(':checked');
-                wantSeo  = $('#wlb-chk-seo').is(':checked');
+                wantTitle = $('#wlb-chk-title').is(':checked');
+                wantDesc  = $('#wlb-chk-desc').is(':checked');
+                wantShort = $('#wlb-chk-short').is(':checked');
+                wantTags  = $('#wlb-chk-tags').is(':checked');
+                wantSeo   = $('#wlb-chk-seo').is(':checked');
+                if (!wantTitle && !wantDesc && !wantShort && !wantTags && !wantSeo) {
+                    alert('Please select at least one option.');
+                    return;
+                }
                 $('#wlb-popup-backdrop').css('display','none');
                 startBulk();
             });
@@ -333,8 +343,11 @@ class WOOLENS_Bulk_Generator {
                         nonce:      NONCE,
                         bulk_key:   BULK_KEY,
                         product_id: p.id,
-                        want_tags:  wantTags ? 1 : 0,
-                        want_seo:   wantSeo  ? 1 : 0,
+                        want_title: wantTitle ? 1 : 0,
+                        want_desc:  wantDesc  ? 1 : 0,
+                        want_short: wantShort ? 1 : 0,
+                        want_tags:  wantTags  ? 1 : 0,
+                        want_seo:   wantSeo   ? 1 : 0,
                     },
                     success: function(res) {
                         done++;
@@ -439,8 +452,11 @@ class WOOLENS_Bulk_Generator {
             wp_send_json_error( [ 'message' => 'No image — skipped.' ], 400 );
         }
 
-        $want_tags = ! empty( $_POST['want_tags'] );
-        $want_seo  = ! empty( $_POST['want_seo'] );
+        $want_title = ! isset( $_POST['want_title'] ) || ! empty( $_POST['want_title'] );
+        $want_desc  = ! isset( $_POST['want_desc'] )  || ! empty( $_POST['want_desc'] );
+        $want_short = ! isset( $_POST['want_short'] ) || ! empty( $_POST['want_short'] );
+        $want_tags  = ! empty( $_POST['want_tags'] );
+        $want_seo   = ! empty( $_POST['want_seo'] );
 
         // Call Gemini
         $result = WOOLENS_AI_Client::generate(
@@ -461,19 +477,21 @@ class WOOLENS_Bulk_Generator {
             wp_send_json_error( [ 'message' => $result->get_error_message() ], 500 );
         }
 
-        // Build update array — only include non-empty fields
+        // Build update array — only include selected, non-empty fields
         $update = [ 'ID' => $product_id ];
-        if ( ! empty( $result['title'] ) )             $update['post_title']   = sanitize_text_field( $result['title'] );
-        if ( ! empty( $result['description'] ) )       $update['post_content'] = wp_kses_post( $result['description'] );
-        if ( ! empty( $result['short_description'] ) ) $update['post_excerpt'] = wp_kses_post( $result['short_description'] );
+        if ( $want_title && ! empty( $result['title'] ) )             $update['post_title']   = sanitize_text_field( $result['title'] );
+        if ( $want_desc  && ! empty( $result['description'] ) )       $update['post_content'] = wp_kses_post( $result['description'] );
+        if ( $want_short && ! empty( $result['short_description'] ) ) $update['post_excerpt'] = wp_kses_post( $result['short_description'] );
 
-        $saved = wp_update_post( $update, true );
-        if ( is_wp_error( $saved ) ) {
-            wp_send_json_error( [ 'message' => 'Failed to save: ' . $saved->get_error_message() ], 500 );
+        if ( count( $update ) > 1 ) {
+            $saved = wp_update_post( $update, true );
+            if ( is_wp_error( $saved ) ) {
+                wp_send_json_error( [ 'message' => 'Failed to save: ' . $saved->get_error_message() ], 500 );
+            }
         }
 
-        // Remove Elementor's post-specific canvas data — if present it overrides post_content on frontend
-        if ( get_post_meta( $product_id, '_elementor_data', true ) ) {
+        // Remove Elementor's post-specific canvas data only when description is replaced
+        if ( $want_desc && ! empty( $result['description'] ) && get_post_meta( $product_id, '_elementor_data', true ) ) {
             delete_post_meta( $product_id, '_elementor_data' );
             delete_post_meta( $product_id, '_elementor_edit_mode' );
             delete_post_meta( $product_id, '_elementor_css' );

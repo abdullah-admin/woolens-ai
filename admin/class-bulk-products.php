@@ -101,6 +101,7 @@ class WOOLENS_Bulk_Products {
         $has_yoast    = defined( 'WPSEO_VERSION' );
         $has_rankmath = defined( 'RANK_MATH_VERSION' );
         $has_seo      = $has_yoast || $has_rankmath;
+        $currency_sym = html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' );
         ?>
         <div class="wrap">
         <h1>
@@ -232,6 +233,7 @@ class WOOLENS_Bulk_Products {
             var AJAX_URL = '<?php echo esc_js( $ajax_url ); ?>';
             var NONCE    = '<?php echo esc_js( $nonce ); ?>';
             var CAT_ID   = '<?php echo esc_js( (string) $cat_id ); ?>';
+            var CURRENCY = '<?php echo esc_js( $currency_sym ); ?>';
 
             var rows    = [];
             var running = false;
@@ -276,8 +278,8 @@ class WOOLENS_Bulk_Products {
                         '<input type="file" accept="image/jpeg,image/png,image/webp,image/gif">' +
                     '</div>' +
                     '<div class="wlbp-prices">' +
-                        '<div class="wlbp-price-row"><label>Regular (Rs.)</label><input type="number" class="wlbp-reg" placeholder="0" min="0" step="1"></div>' +
-                        '<div class="wlbp-price-row"><label>Sale (Rs.)</label><input type="number" class="wlbp-sale" placeholder="Optional" min="0" step="1"></div>' +
+                        '<div class="wlbp-price-row"><label>Regular (' + escHtml(CURRENCY) + ')</label><input type="number" class="wlbp-reg" placeholder="0" min="0" step="1"></div>' +
+                        '<div class="wlbp-price-row"><label>Sale (' + escHtml(CURRENCY) + ')</label><input type="number" class="wlbp-sale" placeholder="Optional" min="0" step="1"></div>' +
                     '</div>' +
                     '<div class="wlbp-row-status wlbp-st-pending">Waiting</div>' +
                     '<button class="wlbp-remove" type="button" title="Remove">✕</button>';
@@ -334,8 +336,8 @@ class WOOLENS_Bulk_Products {
                 }
             });
 
-            var wantTags = true, wantSeo = false;
-            var popup    = document.getElementById('wlbp-popup-backdrop');
+            var wantTitle = true, wantDesc = true, wantShort = true, wantTags = true, wantSeo = false;
+            var popup     = document.getElementById('wlbp-popup-backdrop');
 
             genBtn.addEventListener('click', function () {
                 if (running) return;
@@ -350,9 +352,12 @@ class WOOLENS_Bulk_Products {
 
             var wantWa = true;
             document.getElementById('wlbp-popup-start').addEventListener('click', function () {
-                wantTags = document.getElementById('wlbp-chk-tags').checked;
-                wantSeo  = document.getElementById('wlbp-chk-seo').checked;
-                wantWa   = document.getElementById('wlbp-chk-wa').checked;
+                wantTitle = document.getElementById('wlbp-chk-title').checked;
+                wantDesc  = document.getElementById('wlbp-chk-desc').checked;
+                wantShort = document.getElementById('wlbp-chk-short').checked;
+                wantTags  = document.getElementById('wlbp-chk-tags').checked;
+                wantSeo   = document.getElementById('wlbp-chk-seo').checked;
+                wantWa    = document.getElementById('wlbp-chk-wa').checked;
                 popup.style.display = 'none';
 
                 if (running) return;
@@ -392,9 +397,12 @@ class WOOLENS_Bulk_Products {
                             fd.append('image_name',    name);
                             fd.append('regular_price', reg);
                             fd.append('sale_price',    sale);
-                            fd.append('want_tags',     wantTags ? '1' : '0');
-                            fd.append('want_seo',      wantSeo  ? '1' : '0');
-                            fd.append('want_wa',       wantWa   ? '1' : '0');
+                            fd.append('want_title',    wantTitle ? '1' : '0');
+                            fd.append('want_desc',     wantDesc  ? '1' : '0');
+                            fd.append('want_short',    wantShort ? '1' : '0');
+                            fd.append('want_tags',     wantTags  ? '1' : '0');
+                            fd.append('want_seo',      wantSeo   ? '1' : '0');
+                            fd.append('want_wa',       wantWa    ? '1' : '0');
                             fd.append('reg_price_val', reg);
                             fd.append('sale_price_val', sale);
 
@@ -488,6 +496,10 @@ class WOOLENS_Bulk_Products {
             wp_send_json_error( 'Missing required fields.' );
         }
 
+        if ( ! term_exists( $cat_id, 'product_cat' ) ) {
+            wp_send_json_error( 'Invalid product category.' );
+        }
+
         $allowed_mimes = [ 'image/jpeg', 'image/png', 'image/webp', 'image/gif' ];
         if ( ! in_array( $image_mime, $allowed_mimes, true ) ) {
             wp_send_json_error( 'Unsupported image type.' );
@@ -498,12 +510,24 @@ class WOOLENS_Bulk_Products {
             wp_send_json_error( 'Image too large (max 4MB).' );
         }
 
-        $api_key   = WOOLENS_Settings_Page::get( 'woolens_gemini_key' );
-        $language  = WOOLENS_Settings_Page::get( 'woolens_language', 'English' );
-        $tone      = WOOLENS_Settings_Page::get( 'woolens_tone', 'Professional' );
-        $want_tags = ! empty( $_POST['want_tags'] ) && $_POST['want_tags'] === '1';
-        $want_seo  = ! empty( $_POST['want_seo']  ) && $_POST['want_seo']  === '1';
-        $want_wa   = ! empty( $_POST['want_wa']   ) && $_POST['want_wa']   === '1';
+        $decoded_img = base64_decode( $image_data, true );
+        if ( $decoded_img === false ) {
+            wp_send_json_error( 'Invalid base64 image data.' );
+        }
+        $img_info = @getimagesizefromstring( $decoded_img );
+        if ( empty( $img_info['mime'] ) || ! in_array( $img_info['mime'], $allowed_mimes, true ) ) {
+            wp_send_json_error( 'Invalid or corrupted image file.' );
+        }
+
+        $api_key    = WOOLENS_Settings_Page::get( 'woolens_gemini_key' );
+        $language   = WOOLENS_Settings_Page::get( 'woolens_language', 'English' );
+        $tone       = WOOLENS_Settings_Page::get( 'woolens_tone', 'Professional' );
+        $want_title = ! isset( $_POST['want_title'] ) || $_POST['want_title'] === '1';
+        $want_desc  = ! isset( $_POST['want_desc'] )  || $_POST['want_desc']  === '1';
+        $want_short = ! isset( $_POST['want_short'] ) || $_POST['want_short'] === '1';
+        $want_tags  = ! empty( $_POST['want_tags'] ) && $_POST['want_tags'] === '1';
+        $want_seo   = ! empty( $_POST['want_seo']  ) && $_POST['want_seo']  === '1';
+        $want_wa    = ! empty( $_POST['want_wa']   ) && $_POST['want_wa']   === '1';
 
         if ( empty( $api_key ) ) {
             wp_send_json_error( 'Gemini API key not configured. Please add it in WooLens AI settings.' );
@@ -530,7 +554,7 @@ class WOOLENS_Bulk_Products {
 
         $tmp = wp_tempnam( $image_name );
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-        file_put_contents( $tmp, base64_decode( $image_data ) );
+        file_put_contents( $tmp, $decoded_img );
 
         $attachment_id = media_handle_sideload(
             [ 'name' => $image_name, 'tmp_name' => $tmp ],
@@ -547,10 +571,16 @@ class WOOLENS_Bulk_Products {
         }
 
         // 3. Create WooCommerce product
+        $fallback_title = pathinfo( $image_name, PATHINFO_FILENAME ) ?: 'New Product';
+        $product_title  = ( $want_title && ! empty( $result['title'] ) ) ? $result['title'] : $fallback_title;
         $product = new WC_Product_Simple();
-        $product->set_name( $result['title'] ?: 'New Product' );
-        $product->set_description( $result['description'] ?? '' );
-        $product->set_short_description( $result['short_description'] ?? '' );
+        $product->set_name( $product_title );
+        if ( $want_desc ) {
+            $product->set_description( $result['description'] ?? '' );
+        }
+        if ( $want_short ) {
+            $product->set_short_description( $result['short_description'] ?? '' );
+        }
         $product->set_regular_price( $reg_price );
 
         if ( ! empty( $sale_price ) && is_numeric( $sale_price ) ) {
@@ -602,7 +632,7 @@ class WOOLENS_Bulk_Products {
             $short    = wp_strip_all_tags( $result['short_description'] ?? '' );
             $desc_txt = wp_strip_all_tags( $result['description'] ?? '' );
             $body     = $short ?: mb_substr( $desc_txt, 0, 150 );
-            $wa       = '*' . ( $result['title'] ?: 'New Product' ) . '*' . "\n\n" . $body;
+            $wa       = '*' . $product_title . '*' . "\n\n" . $body;
             if ( $wa_reg && is_numeric( $wa_reg ) && floatval( $wa_reg ) > 0 ) {
                 if ( $wa_sale && is_numeric( $wa_sale ) && floatval( $wa_sale ) > 0 ) {
                     $wa .= "\n\nPrice: {$currency}{$wa_sale} (was {$currency}{$wa_reg})";
@@ -613,9 +643,11 @@ class WOOLENS_Bulk_Products {
             update_post_meta( $product_id, '_woolens_wa_message', $wa );
         }
 
+        WOOLENS_Rate_Limiter::increment( get_current_user_id() );
+
         wp_send_json_success( [
             'product_id' => $product_id,
-            'title'      => $result['title'],
+            'title'      => $product_title,
             'edit_url'   => (string) get_edit_post_link( $product_id, 'url' ),
         ] );
     }

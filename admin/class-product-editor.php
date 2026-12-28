@@ -215,7 +215,7 @@ class WOOLENS_Product_Editor {
             var used     = <?php echo (int) $used; ?>;
             var limit    = <?php echo (int) WOOLENS_Rate_Limiter::daily_limit(); ?>;
             var pct      = <?php echo (int) $pct; ?>;
-            var barColor = <?php echo json_encode( $bar_color ); ?>;
+            var barColor = <?php echo wp_json_encode( $bar_color ); ?>;
             var model    = <?php echo json_encode( esc_js( WOOLENS_FREE_MODEL ) ); ?>;
             var hasSeo    = <?php echo $has_seo ? 'true' : 'false'; ?>;
             var hasYoast  = <?php echo $has_yoast ? 'true' : 'false'; ?>;
@@ -285,6 +285,15 @@ class WOOLENS_Product_Editor {
             });
 
             /* ── Helpers ─────────────────────────────────────────── */
+            function escHtml(s) {
+                return String(s || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
             function note($el, msg, type) {
                 $el.removeClass('error success').addClass(type).html(msg).show();
                 if (type === 'success') setTimeout(function(){ $el.fadeOut(600); }, 3000);
@@ -369,6 +378,9 @@ class WOOLENS_Product_Editor {
                         mode:         'both',
                         product_id:   $('#post_ID').val(),
                         thumbnail_id: $('#_thumbnail_id').val(),
+                        want_title:   wantTitle ? 1 : 0,
+                        want_desc:    wantDesc  ? 1 : 0,
+                        want_short:   wantShort ? 1 : 0,
                         want_tags:    wantTags  ? 1 : 0,
                         want_seo:     wantSeo   ? 1 : 0,
                     },
@@ -451,8 +463,8 @@ class WOOLENS_Product_Editor {
                                 if (!hasSeo) {
                                     note($('#wl-desc-note'),
                                         'SEO Meta generated! ' +
-                                        '<strong>SEO Title:</strong> ' + d.seo_title + '<br>' +
-                                        '<strong>SEO Desc:</strong> ' + d.seo_description +
+                                        '<strong>SEO Title:</strong> ' + escHtml(d.seo_title) + '<br>' +
+                                        '<strong>SEO Desc:</strong> ' + escHtml(d.seo_description) +
                                         '<br><small>Install Yoast or RankMath to auto-save these.</small>',
                                         'success'
                                     );
@@ -533,11 +545,14 @@ class WOOLENS_Product_Editor {
             wp_send_json_error( [ 'message' => 'Unauthorized.' ], 403 );
         }
 
-        $uid       = get_current_user_id();
-        $mode      = sanitize_key( $_POST['mode']       ?? 'both' );
-        $pid       = absint(        $_POST['product_id'] ?? 0 );
-        $want_tags = ! empty( $_POST['want_tags'] );
-        $want_seo  = ! empty( $_POST['want_seo'] );
+        $uid        = get_current_user_id();
+        $mode       = sanitize_key( $_POST['mode']       ?? 'both' );
+        $pid        = absint(        $_POST['product_id'] ?? 0 );
+        $want_title = ! isset( $_POST['want_title'] ) || ! empty( $_POST['want_title'] );
+        $want_desc  = ! isset( $_POST['want_desc'] )  || ! empty( $_POST['want_desc'] );
+        $want_short = ! isset( $_POST['want_short'] ) || ! empty( $_POST['want_short'] );
+        $want_tags  = ! empty( $_POST['want_tags'] );
+        $want_seo   = ! empty( $_POST['want_seo'] );
 
         $is_pro = WOOLENS_Settings_Page::is_pro( true );
 
@@ -575,12 +590,12 @@ class WOOLENS_Product_Editor {
             wp_send_json_error( [ 'message' => $result->get_error_message() ], 500 );
         }
 
-        // Save to post
+        // Save to post (only overwrite fields selected by the user)
         if ( $pid ) {
             $update_args = [ 'ID' => $pid ];
-            if ( ! empty( $result['title'] ) )       $update_args['post_title']   = sanitize_text_field( $result['title'] );
-            if ( ! empty( $result['description'] ) )  $update_args['post_content'] = wp_kses_post( $result['description'] );
-            if ( $is_pro && ! empty( $result['short_description'] ) ) $update_args['post_excerpt'] = wp_kses_post( $result['short_description'] );
+            if ( $want_title && ! empty( $result['title'] ) )               $update_args['post_title']   = sanitize_text_field( $result['title'] );
+            if ( $want_desc  && ! empty( $result['description'] ) )         $update_args['post_content'] = wp_kses_post( $result['description'] );
+            if ( $is_pro && $want_short && ! empty( $result['short_description'] ) ) $update_args['post_excerpt'] = wp_kses_post( $result['short_description'] );
             if ( count( $update_args ) > 1 ) wp_update_post( $update_args );
 
             // Save tags
@@ -614,8 +629,8 @@ class WOOLENS_Product_Editor {
                 }
             }
 
-            // Elementor cleanup
-            if ( get_post_meta( $pid, '_elementor_data', true ) ) {
+            // Elementor cleanup (only if product description was actually replaced)
+            if ( $want_desc && ! empty( $result['description'] ) && get_post_meta( $pid, '_elementor_data', true ) ) {
                 delete_post_meta( $pid, '_elementor_data' );
                 delete_post_meta( $pid, '_elementor_edit_mode' );
                 delete_post_meta( $pid, '_elementor_css' );

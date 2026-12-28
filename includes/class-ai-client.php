@@ -9,9 +9,10 @@ class WOOLENS_AI_Client {
         'both'        => 1000,  // free — plain paragraph
         'both_pro'    => 1800,  // pro — HTML with bullets
         'both_tags'       => 1100, // free + tags
-        'both_pro_tags'   => 1900, // pro + tags
-        'both_seo'        => 1400, // free + seo + focus_keyword
-        'both_pro_seo'    => 2200, // pro + tags + seo + focus_keyword
+        'both_pro_tags'     => 1900, // pro + tags
+        'both_seo'          => 1400, // free + seo + focus_keyword
+        'both_pro_seo_only' => 2100, // pro + seo + focus_keyword (no tags)
+        'both_pro_seo'      => 2200, // pro + tags + seo + focus_keyword
     ];
 
     const PROMPTS = [
@@ -30,6 +31,9 @@ class WOOLENS_AI_Client {
         // Pro + tags
         'both_pro_tags' => 'Analyze this product image. Write: (1) a product title under 60 characters, (2) a short catchy tagline under 10 words, (3) a structured HTML description: opening <p> paragraph (2-3 sentences with keywords), then <ul> list of 4-5 features as <li><strong>Label:</strong> detail</li>, then closing <p> summary, (4) a short description of 1-2 sentences under 150 characters, (5) 5 to 8 relevant product tags as a comma-separated list. Language: %s. Tone: %s. Respond with ONLY raw JSON: {"title":"Your Product Title","tagline":"Short catchy heading","description":"<p>Intro.</p><ul><li><strong>Label:</strong> detail</li></ul><p>Summary.</p>","short_description":"Brief summary.","tags":"tag1, tag2, tag3","seo_title":"","seo_description":""}',
 
+        // Pro + SEO without tags
+        'both_pro_seo_only' => 'Analyze this product image. Write: (1) a product title under 60 characters, (2) a short catchy tagline under 10 words, (3) a structured HTML description: opening <p> paragraph (2-3 sentences with keywords), then <ul> list of 4-5 features as <li><strong>Label:</strong> detail</li>, then closing <p> summary, (4) a short description of 1-2 sentences under 150 characters, (5) an SEO meta title under 60 characters optimized for search engines, (6) an SEO meta description between 120 and 155 characters, (7) a focus keyword of 2-4 words that best describes this product for Google search. Language: %s. Tone: %s. Respond with ONLY raw JSON: {"title":"Your Product Title","tagline":"Short catchy heading","description":"<p>Intro.</p><ul><li><strong>Label:</strong> detail</li></ul><p>Summary.</p>","short_description":"Brief summary.","tags":"","seo_title":"SEO Title Here","seo_description":"SEO meta description here between 120-155 chars.","focus_keyword":"focus keyword here"}',
+
         // Pro + tags + SEO
         'both_pro_seo' => 'Analyze this product image. Write: (1) a product title under 60 characters, (2) a short catchy tagline under 10 words, (3) a structured HTML description: opening <p> paragraph (2-3 sentences with keywords), then <ul> list of 4-5 features as <li><strong>Label:</strong> detail</li>, then closing <p> summary, (4) a short description of 1-2 sentences under 150 characters, (5) 5 to 8 relevant product tags as comma-separated list, (6) an SEO meta title under 60 characters optimized for search engines, (7) an SEO meta description between 120 and 155 characters, (8) a focus keyword of 2-4 words that best describes this product for Google search. Language: %s. Tone: %s. Respond with ONLY raw JSON: {"title":"Your Product Title","tagline":"Short catchy heading","description":"<p>Intro.</p><ul><li><strong>Label:</strong> detail</li></ul><p>Summary.</p>","short_description":"Brief summary.","tags":"tag1, tag2, tag3","seo_title":"SEO Title Here","seo_description":"SEO meta description here between 120-155 chars.","focus_keyword":"focus keyword here"}',
 
@@ -41,12 +45,11 @@ class WOOLENS_AI_Client {
         if ( $mode !== 'both' ) return $mode;
         if ( $is_pro ) {
             if ( $want_tags && $want_seo ) return 'both_pro_seo';
-            if ( $want_tags )             return 'both_pro_tags';
+            if ( $want_seo )               return 'both_pro_seo_only';
+            if ( $want_tags )              return 'both_pro_tags';
             return 'both_pro';
         }
-        if ( $want_tags && $want_seo ) return 'both_seo'; // free can get seo but plain desc
-        if ( $want_tags )              return 'both_tags';
-        if ( $want_seo )               return 'both_seo';
+        if ( $want_tags ) return 'both_tags';
         return 'both';
     }
 
@@ -252,16 +255,19 @@ class WOOLENS_AI_Client {
         }
         if ( $code === 403 ) return new WP_Error( 'forbidden',    'API key is unauthorized.' );
         if ( $code === 404 ) return new WP_Error( 'not_found',    "Model '{$model}' was not found." );
-        if ( $code === 429 ) return new WP_Error( 'rate_limited', 'Gemini Error 429: ' . ( $msg ?: 'Rate limit or quota issue.' ) . ' | Full: ' . json_encode($data) );
+        if ( $code === 429 ) return new WP_Error( 'rate_limited', 'Gemini Error 429: ' . ( $msg ?: 'Rate limit or quota reached. Please try again later.' ) );
         if ( $code >= 500 )  return new WP_Error( 'server_error', 'Gemini server error. Please try again.' );
         return new WP_Error( 'api_error', "API Error {$code}: " . ( $msg ?: 'Unknown.' ) );
     }
 
     /* ── Image fetch & validate ───────────────────────────────────── */
     private static function fetch_image( string $url ) {
-        $site_host  = wp_parse_url( home_url(), PHP_URL_HOST );
-        $image_host = wp_parse_url( $url, PHP_URL_HOST );
-        if ( $site_host !== $image_host )
+        if ( ! wp_http_validate_url( $url ) )
+            return new WP_Error( 'image_url', 'Invalid image URL.' );
+
+        $site_host  = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+        $image_host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+        if ( empty( $site_host ) || $site_host !== $image_host )
             return new WP_Error( 'image_host', 'Image must be hosted on your own site.' );
 
         $res = wp_remote_get( $url, [ 'timeout' => 15 ] );
