@@ -51,3 +51,5 @@
 - Distribution zip (`../woolens-ai.zip`) must contain a single root `woolens-ai/` folder with ONLY: `woolens-ai.php`, `README.md`, `admin/`, `includes/`, `assets/`.
 - Exclude `.git/`, `.claude/`, `AGENTS.md`, `CLAUDE.md` (and never ship stray dirs).
 - Keep `woolens-ai.php` (`Version:` & `WOOLENS_VERSION`), `README.md`, and `../woolens-admin/app/api/plugin/version/route.js` (`FALLBACK_VERSION`) in sync on every release.
+- GitHub Release asset **must** be uploaded as exact filename `woolens-ai.zip` (not GitHub's auto-generated `Source code (zip)`), because `/dashboard` and `/api/plugin/version` (`assets[0].browser_download_url`) depend on it.
+- For local WordPress testing against `http://localhost:3000`, temporarily switch `WOOLENS_SERVER_URL` in `woolens-ai.php` and revert to `https://www.woolensai.site` before building the release zip.
